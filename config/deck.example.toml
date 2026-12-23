@@ -1,0 +1,41 @@
+# Where everything sits on the printer. All distances are in millimeters.
+# These are PLACEHOLDERS, not measurements. Copy this file to config/my-deck.toml,
+# measure your own positions with "berrylab jog", then set calibrated = true.
+calibrated = false
+
+[limits]
+x = [0, 220]
+y = [0, 220]
+z = [0, 200]
+
+[speeds]           # mm per second
+xy = 40            # the bed carries the liquids, so faster moves can splash
+z = 5
+plunger = 5
+
+[heights]          # height of the pipette tip above the bed
+travel = 25        # must clear everything on the deck
+aspirate = 4       # tip under the liquid in a cup
+waste = 20         # tip above the waste cup's liquid
+
+[pipette]
+ul_per_mm = 10.0   # microliters moved per mm of extruder travel: weigh water to find it
+min_ul = 10
+max_ul = 100
+blowout_mm = 1.0   # extra push to clear the last drop
+settle_s = 0.5
+
+[plate]            # standard 96-well plate: columns run along +X, rows along -Y
+a1 = [70, 190]
+pitch = 9
+rows = 8
+columns = 12
+dispense = 16      # tip just above the wells, not touching liquid
+
+[cups]
+red = [30, 40]
+yellow = [60, 40]
+blue = [90, 40]
+water = [120, 40]
+rinse = [150, 40]
+waste = [180, 40]
