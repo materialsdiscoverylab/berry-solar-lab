@@ -1,0 +1,87 @@
+# Deck for the berry solar cell run. All distances are in millimeters.
+# EVERY NUMBER HERE IS A PLACEHOLDER. Nothing has been built or measured yet.
+# Copy this file to config/my-berry-deck.toml, measure your own machine with
+# "berrylab jog", then set calibrated = true.
+calibrated = false
+
+[limits]
+x = [0, 220]
+y = [0, 220]
+z = [0, 200]
+
+[speeds]           # mm per second
+xy = 40
+z = 5
+plunger = 5        # speed of the slide
+
+[heights]          # printer Z when the pipette tip is where you want it
+travel = 35        # tip clears everything on the deck
+aspirate = 15      # tip under the liquid in a cup; stand the cups on a block
+waste = 28         # tip above the waste cup's liquid
+
+[pipette]
+ul_per_mm = 10.0   # microliters per mm the slide moves: find it with "berrylab weigh"
+min_ul = 10
+max_ul = 100
+blowout_mm = 1.0
+settle_s = 0.5
+
+[slide]            # ball-screw slide that presses the plunger, on the extruder output
+steps_per_mm = 800 # 3200 divided by the screw's lead in mm (3200 / 4 mm here)
+reverse = false    # change this if a positive move lifts the pusher instead of pressing
+travel_mm = 14     # most the slide may ever press, from just touching the plunger
+
+[plate]            # 96-well plate, used here only to mix recipes
+a1 = [50, 110]
+pitch = 9
+rows = 8
+columns = 12
+dispense = 16      # tip just above the wells
+
+[cups]
+raspberry = [180, 30]
+beet = [180, 65]
+acid = [180, 100]
+water = [180, 135]
+rinse = [180, 170]            # water for rinsing the pipette tip
+waste = [207, 30]
+alcohol = [207, 65]
+electrolyte = [207, 100]
+contact_rinse = [207, 135]    # a second cup of electrolyte, for rinsing the contact
+
+[electrodes]       # raised tray: light below, electrodes above it, gasket wells on top
+first = [50, 180]  # center of well E1; wells run along +X, then to the next row at -Y
+pitch = 28
+rows = 2
+columns = 4
+film = 6           # width of the white square
+well = 12          # inside diameter of the gasket well
+tip_offset = 4.5   # the tip goes this far to the +X side, so it never touches the film
+tip_low = 19       # tip just above the glass, beside the film
+tip_high = 26      # tip above the well
+mix_low = 3        # tip near the bottom of a mixing-plate well
+
+[contact]          # spring-loaded carbon contact, fitted by hand in place of the tip
+offset = [30, 0]   # where the contact is, measured from the pipette tip
+travel = 40        # printer Z at which the contact clears everything
+touch = [20, 20, 20, 20, 20, 20, 20, 20]   # printer Z where it first touches, E1 to E8
+press = 2.0        # how much further to go, squeezing the spring
+spring_travel = 4.0         # squeeze at which the spring is fully closed
+spring_n_per_mm = 0.2       # spring stiffness, newtons per mm
+max_force_n = 0.6
+dip = 25           # printer Z with the contact's face in its rinse cup
+hold_s = 60        # wait after touching, before reading the meter
+
+[process]
+mix_ul = 150       # volume of each recipe in the mixing plate
+dye_ul = 120       # raspberry plus beet; acid and water make up the rest
+stain_ul = 90      # recipe moved onto each electrode
+wash_ul = 90
+washes = 2
+electrolyte_ul = 40
+dry_s = 120
+slot_s = 90        # time set aside to fill or empty one well
+soak_min = [12, 20]          # shortest and longest soak to try, in minutes
+reference = { acid = 0.5, beet = 0.0, soak = 15 }
+loads_ohm = [1000, 3300, 10000, 47000, 100000, 470000]
+park = [110, 215, 80]        # where the head waits while a person works

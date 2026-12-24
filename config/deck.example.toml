@@ -11,7 +11,7 @@ z = [0, 200]
 [speeds]           # mm per second
 xy = 40            # the bed carries the liquids, so faster moves can splash
 z = 5
-plunger = 5
+plunger = 5        # speed of the slide
 
 [heights]          # height of the pipette tip above the bed
 travel = 25        # must clear everything on the deck
@@ -19,11 +19,16 @@ aspirate = 4       # tip under the liquid in a cup
 waste = 20         # tip above the waste cup's liquid
 
 [pipette]
-ul_per_mm = 10.0   # microliters moved per mm of extruder travel: weigh water to find it
+ul_per_mm = 10.0   # microliters per mm the slide moves: find it with "berrylab weigh"
 min_ul = 10
 max_ul = 100
 blowout_mm = 1.0   # extra push to clear the last drop
 settle_s = 0.5
+
+[slide]            # ball-screw slide that presses the plunger, on the extruder output
+steps_per_mm = 800 # 3200 divided by the screw's lead in mm (3200 / 4 mm here)
+reverse = false    # change this if a positive move lifts the pusher instead of pressing
+travel_mm = 14     # most the slide may ever press, from just touching the plunger
 
 [plate]            # standard 96-well plate: columns run along +X, rows along -Y
 a1 = [70, 190]
