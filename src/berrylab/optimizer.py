@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import random
 
+from statistics import mean
+
 from berrylab import DYES
 
 Recipe = dict[str, float]
@@ -55,3 +57,39 @@ class NarrowingSearch(RandomSearch):
         self._runs += 1
         if self._best is None or score < self._best[0]:
             self._best = (score, recipe)
+
+
+class KnobSearch:
+    """The same narrowing idea for separate knobs that each run from 0 to 1.
+
+    It remembers every score for a recipe and compares averages, so one lucky reading
+    counts for less once that recipe is repeated.
+    """
+
+    def __init__(self, names, seed: int | None = None, explore: int = 5, step: float = 0.25):
+        self._names = tuple(names)
+        self._random = random.Random(seed)
+        self._explore = explore
+        self._step = step
+        self._scores: dict[tuple[float, ...], list[float]] = {}
+
+    def suggest(self) -> Recipe:
+        best = self.best()
+        tried = len(self._scores)
+        if best is None or tried < self._explore:
+            return {name: self._random.random() for name in self._names}
+        step = max(0.05, self._step * 0.9 ** (tried - self._explore))
+        return {
+            name: min(1.0, max(0.0, value + self._random.gauss(0, step)))
+            for name, value in best.items()
+        }
+
+    def tell(self, recipe: Recipe, score: float) -> None:
+        key = tuple(round(recipe[name], 4) for name in self._names)
+        self._scores.setdefault(key, []).append(score)
+
+    def best(self) -> Recipe | None:
+        if not self._scores:
+            return None
+        key = min(self._scores, key=lambda key: mean(self._scores[key]))
+        return dict(zip(self._names, key, strict=True))

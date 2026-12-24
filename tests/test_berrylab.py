@@ -223,7 +223,7 @@ def test_real_run_with_a_person_reading_colors(tmp_path, monkeypatch, deck):
     link.close = lambda: None
     measured = tmp_path / "deck.toml"
     measured.write_text(EXAMPLE.read_text().replace("calibrated = false", "calibrated = true"))
-    answers = iter(["yes", "yes", "oops", "200 80 60", "190 90 70"])
+    answers = iter(["yes", "yes", "0.5", "ok", "oops", "200 80 60", "190 90 70"])
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "SerialLink", lambda port: link)
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
