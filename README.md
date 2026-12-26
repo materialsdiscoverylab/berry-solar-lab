@@ -6,6 +6,8 @@ An open, low-cost "self-driving lab" for classrooms and makers. The goal is a co
 
 The Ender 3, if one is bought later, is only a motion platform. Lab parts would be printed on a Bambu Lab P1S. Don't buy a printer or a slide yet.
 
+Printable designs for the pipette mount, 8-well tray, 9-cup block and sprung carbon contact are in [designs](designs/print-note.md). They have not been printed or fitted. Several sizes are still estimates.
+
 ## Plan
 
 1. Make one working berry solar cell by hand.
@@ -24,6 +26,7 @@ Steps 1 and 2 are in the [home practice build guide](docs/home-practice-build.md
 - [First checks for a used Ender 3](docs/first-checks.md): find out whether a printer is worth converting, once there is a candidate printer
 - [Ender 3 code](docs/ender-3-code.md): mix food coloring, and set up the pipette. The color loop uses six cups. The berry loop uses nine
 - [Berry solar cell run](docs/berry-run.md): see a whole batch on the pretend printer
+- [Print note](designs/print-note.md): P1S designs for the mount, tray, cup block and contact. Not printed yet
 - [Automatic meter software](docs/automatic-meter.md): simulation only; no hardware has been built
 
 ## Safety

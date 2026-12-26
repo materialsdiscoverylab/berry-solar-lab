@@ -4,7 +4,7 @@
 
 This first version mixes food coloring to match a target color. It chooses a recipe, mixes it in a well, reads the color, and uses the result to choose the next recipe. The [berry solar cell run](berry-run.md) builds on it.
 
-Don't buy a printer or a slide yet. If a used printer is already in hand later, start with the [first checks](first-checks.md). The slide is not chosen yet. The published liquid-handler files still need to be read before any slide is bought. The color loop uses six cups. The [berry run](berry-run.md) uses nine.
+Don't buy a printer or a slide yet. If a used printer is already in hand later, start with the [first checks](first-checks.md). The slide is not chosen yet. The published liquid-handler files still need to be read before any slide is bought. A draft pipette mount is in the [print note](../designs/print-note.md). It has not been printed, and the clamp size is still an estimate. The color loop uses six cups. The [berry run](berry-run.md) uses nine.
 
 ## Try the demo (no printer needed)
 
