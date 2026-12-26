@@ -1,7 +1,8 @@
 """Read a cell through six load resistors, both ways.
 
-The current backends are a person typing millivolts, or a pretend meter. A later
-automatic meter can fill the same Sweep record. Nothing here talks to hardware.
+The current backends are a person typing millivolts, a pretend meter, or automatic
+meter software driving a pretend load board. The automatic path fills the same
+Sweep record. Nothing here talks to a real meter, Pico, or resistor switch.
 """
 
 from __future__ import annotations
@@ -37,6 +38,26 @@ class SweepScore:
 class Meter(Protocol):
     def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> Sweep | None:
         """Forward and reverse millivolts, or None to skip this cell."""
+
+
+class LoadReader(Protocol):
+    """A board that can put one load across a cell and read millivolts.
+
+    The only backend in this repo is a pretend board. A later real board could
+    fill the same methods. None has been built.
+    """
+
+    def begin(self, electrode: str) -> None:
+        """Get ready to read this cell."""
+
+    def select(self, ohm: float) -> None:
+        """Put this load resistor across the cell."""
+
+    def millivolts(self) -> float | None:
+        """Voltage across the selected load, in millivolts. None means skip."""
+
+    def release(self) -> None:
+        """Disconnect the loads after a sweep."""
 
 
 def best_power(millivolts: Iterable[float], loads_ohm: Iterable[float]) -> tuple[float, float]:
@@ -97,8 +118,93 @@ def ohms_label(ohm: float) -> str:
     return f"{ohm / 1000:g}k" if ohm >= 1000 else f"{ohm:g}"
 
 
+# Guessed hold after each load is selected. Not a measured settle time.
+SETTLE_S = 1.5
+
+
+class AutomaticMeter:
+    """Sweep the six loads both ways through a LoadReader.
+
+    There is no person to confirm a warning, so a bad line, zeros, volt-like
+    numbers, or a planned 5% direction gap skips the cell. A line that does not
+    generally rise is kept, because noise can break that pattern. This class
+    does not talk to hardware.
+    """
+
+    def __init__(
+        self,
+        board: LoadReader,
+        wait: Callable[[float], None] | None = None,
+        say: Callable[[str], None] | None = None,
+        settle_s: float = SETTLE_S,
+    ):
+        self._board = board
+        self._wait = wait or (lambda seconds: None)
+        self._say = say or (lambda text: None)
+        self._settle_s = settle_s
+
+    def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> Sweep | None:
+        self._say(
+            f"\n>> Cell {electrode}. Automatic meter software is switching the loads. "
+            "This path is for simulation. No real meter has been built."
+        )
+        try:
+            self._board.begin(electrode)
+            forward = self._sweep_line(loads_ohm)
+            if forward is None:
+                return None
+            reverse_high_to_low = self._sweep_line(tuple(reversed(loads_ohm)))
+            if reverse_high_to_low is None:
+                return None
+        finally:
+            self._board.release()
+        sweep = Sweep(tuple(forward), tuple(reversed(reverse_high_to_low)))
+        score = score_sweep(sweep, loads_ohm)
+        self._say(
+            f"   Forward {score.forward_microwatts:.2f} uW, "
+            f"reverse {score.reverse_microwatts:.2f} uW, "
+            f"difference {score.sweep_gap:.1%}."
+        )
+        if score.sweep_gap > SWEEP_GAP_WARN:
+            self._say(
+                "   The two directions differ by more than the planned 5% warning. "
+                "That 5% is not a measured pass mark. Skipping this cell."
+            )
+            return None
+        return sweep
+
+    def _sweep_line(self, loads_ohm: tuple[float, ...]) -> list[float] | None:
+        values: list[float] = []
+        for ohm in loads_ohm:
+            self._board.select(ohm)
+            self._wait(self._settle_s)
+            reading = self._board.millivolts()
+            if reading is None:
+                self._say("   The load board asked to skip this cell.")
+                return None
+            if reading < 0 or reading > 1000:
+                hint = " If one is negative, swap the meter leads." if reading < 0 else ""
+                self._say(f"   A reading was outside 0 to 1000 mV.{hint} Skipping this cell.")
+                return None
+            values.append(reading)
+        if looks_like_volts(values):
+            self._say(
+                "   Those numbers look like volts, not millivolts. Skipping this cell."
+            )
+            return None
+        if all_zero(values):
+            self._say("   Every reading is zero. Skipping this cell.")
+            return None
+        ordered = values if loads_ohm[0] <= loads_ohm[-1] else list(reversed(values))
+        if not generally_rises(ordered):
+            self._say(
+                "   Voltage usually rises as the load rises. Noise can break that pattern."
+            )
+        return values
+
+
 class MeterAtKeyboard:
-    """Ask a person for both sweep directions. A later automatic meter can replace this."""
+    """Ask a person for both sweep directions. Automatic meter software can replace this."""
 
     def __init__(
         self,

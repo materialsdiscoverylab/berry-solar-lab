@@ -12,6 +12,6 @@ The program prints the microliters for each cell. Mix that recipe, stain a tile,
 
 The same reference recipe is measured first and last. Each score is the average of the two sweep directions, divided by the reference average. If a reading looks wrong, type `skip`.
 
-Results go in the `results` folder, in the same kind of file the printer loop uses. A later automatic meter can fill those fields. That meter is not built.
+Results go in the `results` folder, in the same kind of file the printer loop uses. Automatic meter software can fill those same fields on a pretend load board. No real meter has been built. This hand command still asks a person to type the readings.
 
 This loop does not replace the [open-well ranking check](open-well-ranking.md). Do that check before trusting an open-well printer batch.
