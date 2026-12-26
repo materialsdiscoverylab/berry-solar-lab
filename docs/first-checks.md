@@ -4,6 +4,8 @@
 
 These checks tell you whether a used Ender 3 is good enough to convert. Nothing gets hot, and it doesn't need to print. Allow about 20 minutes. Do them **before** you take the printer apart, or before you pay for it if the seller agrees.
 
+These checks wait until there is a candidate printer. Don't buy a printer just to start them. A printer that prints badly can still be used, because lab parts are printed on a Bambu Lab P1S. The Ender is only the motion platform.
+
 They're written for an **Ender 3 Pro with a 4.2.2 or 4.2.7 board**. Differences for the Ender 3 and V2 are at the end.
 
 ## Bring

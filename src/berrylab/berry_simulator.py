@@ -12,6 +12,7 @@ import random
 from dataclasses import dataclass, field
 
 from berrylab.deck import INGREDIENTS, BerryDeck
+from berrylab.meter import Sweep
 from berrylab.simulator import SimulatedLink, SimulationError
 
 LEFT_BEHIND_UL = 3.0  # liquid the tip can't reach
@@ -224,22 +225,31 @@ class SimulatedMeter:
         self._random = random.Random(seed)
         self._noise = noise
 
-    def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> list[float]:
+    def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> Sweep:
+        # Guessed person time for one direction. Reverse-sweep time is unmeasured;
+        # the second wait uses the same guess and is not a measured result.
+        self._link.spend_person_time(SECONDS_PER_READING)
         self._link.spend_person_time(SECONDS_PER_READING)
         if self._link.pressed_well() != electrode:
             raise SimulationError(f"The meter was read without the contact on {electrode}.")
         well = self._link.vessels[electrode].contents
         stain = self._link.stains.get(electrode, {})
         if well.get("electrolyte", 0) < 20 or "minutes" not in stain:
-            return [0.0] * len(loads_ohm)
+            zeros = tuple(0.0 for _ in loads_ohm)
+            return Sweep(zeros, zeros)
         other = self._deck.process.mix_ul - self._deck.process.dye_ul
         acid = stain["acid"] * self._deck.process.mix_ul / other
         beet = stain["beet"] / (stain["beet"] + stain["raspberry"])
         power = invented_power(acid, beet, stain["minutes"])
-        power *= max(0.1, self._random.gauss(1, self._noise))
+        forward = self._invented_line(power, loads_ohm)
+        reverse = self._invented_line(power, loads_ohm)
+        return Sweep(tuple(forward), tuple(reverse))
+
+    def _invented_line(self, power: float, loads_ohm: tuple[float, ...]) -> list[float]:
+        noisy = power * max(0.1, self._random.gauss(1, self._noise))
         # Treat the cell as a 300 mV battery with a series resistor that sets its best power.
         volts = 0.3
-        inside = volts**2 / 4 / (power * 1e-6)
+        inside = volts**2 / 4 / (noisy * 1e-6)
         return [round(1000 * volts * ohm / (ohm + inside), 1) for ohm in loads_ohm]
 
 

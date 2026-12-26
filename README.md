@@ -2,20 +2,27 @@
 
 An open, low-cost "self-driving lab" for classrooms and makers. The goal is a converted 3D printer that mixes berry dyes, makes small dye-sensitized solar cells, measures their power, and uses an optimizer to choose what to try next.
 
-**Status: early and untested.** We're starting by making cells by hand. The Ender 3 code runs on a pretend printer and hasn't been tried on a real one.
+**Status: early and untested.** We're starting by making cells by hand. The Ender 3 code runs on a pretend printer and hasn't been tried on a real one. Demo solar-cell scores are invented. No printer or slide has been bought for this project.
+
+The Ender 3, if one is bought later, is only a motion platform. Lab parts would be printed on a Bambu Lab P1S. Don't buy a printer or a slide yet.
 
 ## Plan
 
 1. Make one working berry solar cell by hand.
 2. Compare a few dye recipes and check that the results repeat.
-3. Let an optimizer choose recipes while a person does the mixing.
+3. Let an optimizer choose recipes while a person does the mixing and types the meter readings.
 4. Teach a used 3D printer to mix and measure, starting with food coloring.
-5. Combine the two.
+5. Combine the two. A first printer demo still needs a person to reload the tray, swap the carbon contact, and read the meter.
 
-Steps 1 and 2 are in the [home practice build guide](docs/home-practice-build.md). Steps 4 and 5 have draft code:
+Later, an automatic meter and automatic tool handling can plug into the same software. Those pieces are not built.
 
-- [First checks for a used Ender 3](docs/first-checks.md): find out whether a printer is worth converting
-- [Ender 3 code](docs/ender-3-code.md): mix food coloring, and set up the pipette
+Before a printer loop can be trusted, an open well must rank dyes in the same order as a clipped cell. That check needs hardware. The protocol is written; the check has not been done.
+
+Steps 1 and 2 are in the [home practice build guide](docs/home-practice-build.md). The ranking protocol is in [open-well ranking](docs/open-well-ranking.md). Step 3 has a hand command. Steps 4 and 5 have draft printer code:
+
+- [Hand optimizer](docs/berry-hand.md): recipes chosen by the optimizer, mixed and measured by a person
+- [First checks for a used Ender 3](docs/first-checks.md): find out whether a printer is worth converting, once there is a candidate printer
+- [Ender 3 code](docs/ender-3-code.md): mix food coloring, and set up the pipette. The color loop uses six cups. The berry loop uses nine
 - [Berry solar cell run](docs/berry-run.md): see a whole batch on the pretend printer
 
 ## Safety
