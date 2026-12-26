@@ -26,12 +26,17 @@ from berrylab.berry import (
     reference_scatter,
     run_hand_batch,
 )
-from berrylab.berry_simulator import SimulatedBerryLink, SimulatedMeter, SimulatedPerson
+from berrylab.berry_simulator import (
+    SimulatedBerryLink,
+    SimulatedLoadBoard,
+    SimulatedMeter,
+    SimulatedPerson,
+)
 from berrylab.color import ManualColorReader, SimulatedColorReader, mixed_color, parse_rgb
 from berrylab.deck import INGREDIENTS, BerryDeck, Deck, load_deck, still_placeholder_berry_deck
 from berrylab.experiment import Result, ResultsFile, match_color
 from berrylab.optimizer import KnobSearch, NarrowingSearch, RandomSearch
-from berrylab.meter import MeterAtKeyboard
+from berrylab.meter import AutomaticMeter, MeterAtKeyboard
 from berrylab.pipette import Pipette
 from berrylab.printer import Printer, PrinterError, SerialLink, UnsafeMove
 from berrylab.ranking import RankingError, compare_rankings, load_ranking_table
@@ -102,6 +107,12 @@ def _parser() -> argparse.ArgumentParser:
     for command in (preview, berry_demo):
         command.add_argument("--deck", default="config/berry-deck.example.toml")
         command.add_argument("--seed", type=int, default=1, help="change this for other recipes")
+        command.add_argument(
+            "--meter",
+            choices=("pretend", "auto"),
+            default="pretend",
+            help="pretend meter, or automatic meter software on a pretend load board",
+        )
     berry_run.add_argument("--deck", default="config/my-berry-deck.toml")
     berry_demo.add_argument("--batches", type=int, default=4)
     berry_run.add_argument("--batches", type=int, default=1)
@@ -326,7 +337,8 @@ def _match(args, deck: Deck, printer: Printer, *, reader, optimizer, target, fir
 
 
 # Berry cells
-# Keyboard backends are the current ones. Automatic meter and tool backends are later.
+# Keyboard backends stay the ones for a real printer. Automatic meter software
+# can run on a pretend load board. No real meter, Pico, or resistor switch exists.
 
 
 def _berry_deck(deck: Deck, path: str) -> BerryDeck:
@@ -352,6 +364,20 @@ def _say_if_unmeasured(deck: BerryDeck) -> None:
         print("Guessed force limits and times are not tested values.\n")
 
 
+def _pretend_meter(args, link: SimulatedBerryLink, deck: BerryDeck, printer: Printer):
+    if getattr(args, "meter", "pretend") == "auto":
+        print(
+            "Automatic meter software is switching a PRETEND load board. "
+            "The readings are INVENTED. No real meter, Pico, or resistor switch has been built."
+        )
+        return AutomaticMeter(
+            SimulatedLoadBoard(link, deck, args.seed),
+            wait=printer.wait,
+            say=print,
+        )
+    return SimulatedMeter(link, deck, args.seed)
+
+
 def _berry_preview(args) -> None:
     deck = _berry_deck(load_deck(args.deck), args.deck)
     _say_if_unmeasured(deck)
@@ -366,7 +392,7 @@ def _berry_preview(args) -> None:
         deck,
         printer,
         person,
-        SimulatedMeter(link, deck, args.seed),
+        _pretend_meter(args, link, deck, printer),
         clock=lambda: link.seconds,
         note=note,
         save=False,
@@ -408,7 +434,7 @@ def _berry_demo(args) -> None:
         deck,
         printer,
         person,
-        SimulatedMeter(link, deck, args.seed),
+        _pretend_meter(args, link, deck, printer),
         clock=lambda: link.seconds,
     )
     _print_time_and_supplies(link, args.batches)

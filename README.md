@@ -16,7 +16,7 @@ Printable designs for the pipette mount, 8-well tray, 9-cup block and sprung car
 4. Teach a used 3D printer to mix and measure, starting with food coloring.
 5. Combine the two. A first printer demo still needs a person to reload the tray, swap the carbon contact, and read the meter.
 
-Later, an automatic meter and automatic tool handling can plug into the same software. Those pieces are not built.
+Automatic meter software can fill the same reading record as the keyboard meter. It has been tried only on a pretend load board. No real meter, Pico, or resistor switch has been built. Automatic tool handling is still later, and is not built.
 
 Before a printer loop can be trusted, an open well must rank dyes in the same order as a clipped cell. That check needs hardware. The protocol is written; the check has not been done.
 
@@ -27,6 +27,7 @@ Steps 1 and 2 are in the [home practice build guide](docs/home-practice-build.md
 - [Ender 3 code](docs/ender-3-code.md): mix food coloring, and set up the pipette. The color loop uses six cups. The berry loop uses nine
 - [Berry solar cell run](docs/berry-run.md): see a whole batch on the pretend printer
 - [Print note](designs/print-note.md): P1S designs for the mount, tray, cup block and contact. Not printed yet
+- [Automatic meter software](docs/automatic-meter.md): simulation only; no hardware has been built
 
 ## Safety
 

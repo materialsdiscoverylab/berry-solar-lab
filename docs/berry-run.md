@@ -2,11 +2,11 @@
 
 > **Tested only on a pretend printer.** Nothing here has been built. Every position, height, force and time in the example deck file is a placeholder. Demo scores are invented.
 
-The printer mixes berry-dye recipes and stains small white electrodes in open wells. It washes them, adds the home guide's water electrolyte, lowers a carbon contact into each well, and holds it there while you read a meter in both directions. The results help choose the next batch.
+The printer mixes berry-dye recipes and stains small white electrodes in open wells. It washes them, adds the home guide's water electrolyte, lowers a carbon contact into each well, and holds it there while the meter is read in both directions. On a real printer that reading is still typed by a person. Automatic meter software can do the same sweep on a pretend load board. The results help choose the next batch.
 
 Don't buy a printer or a slide to try this page. The pretend run works on a laptop. An open well must first rank dyes in the same order as a clipped cell. That check is in [open-well ranking](open-well-ranking.md), and it has not been done.
 
-A first real demo still needs a person to reload the tray, swap the contact, and read the meter. Automatic meter reading and automatic tool swap are later. The software already has places those later pieces can plug in. They are not built.
+A first real demo still needs a person to reload the tray, swap the contact, and read the meter. Automatic meter software exists for the pretend printer only. No real meter, Pico, or resistor switch has been built or measured. Automatic tool swap is later, and is not built.
 
 ## Try it now (no printer)
 
@@ -15,10 +15,12 @@ A first real demo still needs a person to reload the tray, swap the contact, and
 ```
 python -m berrylab berry-demo
 python -m berrylab berry-preview
+python -m berrylab berry-demo --meter auto --batches 1
 ```
 
-- **`berry-demo`** runs four batches. The solar cell results are **invented**, so they say nothing about real dyes. The deck numbers are placeholders.
-- **`berry-preview`** shows every step of one batch with its time, and saves the printer commands as a `.gcode` file in `results`. You can open that file in a text editor or a G-code viewer. **Don't print it.** It can't wait for the steps a person does, so its first command shuts the printer down.
+- **`berry-demo`** runs four batches. The solar cell results are **invented**, so they say nothing about real dyes. The deck numbers are placeholders. By default a pretend meter fills both sweep directions at once.
+- **`berry-demo --meter auto`** uses the automatic meter software. It switches the same six resistors on a pretend load board, forward and reverse. Those readings are also **invented**. See [automatic meter software](automatic-meter.md).
+- **`berry-preview`** shows every step of one batch with its time, and saves the printer commands as a `.gcode` file in `results`. You can open that file in a text editor or a G-code viewer. **Don't print it.** It can't wait for the steps a person does, so its first command shuts the printer down. Add `--meter auto` to preview the automatic sweep on the pretend board.
 
 To let the optimizer choose recipes while you mix and measure by hand, use [`berry-hand`](berry-hand.md).
 
@@ -33,7 +35,7 @@ Eight cells take **at least 95 minutes** in the old one-direction simulator esti
 | 20–52 | Fills each electrode well, soaks it for its own time, empties it and covers it with alcohol | |
 | 52–71 | Washes twice, dries, adds electrolyte | |
 | 71–73 | Parks | Swap the tip for the carbon contact; turn on the light |
-| 73–94 | Rinses the contact, lowers it and holds, cell by cell | Read the meter forward and reverse for each cell |
+| 73–94 | Rinses the contact, lowers it and holds, cell by cell | Read the meter forward and reverse for each cell. On a real printer this is still typed. |
 | 94–95 | Parks | Take off the contact |
 
 The minute marks above are the earlier one-direction estimate. They will change once reverse-sweep time is measured.
@@ -133,6 +135,6 @@ Type the six millivolt readings from 1k to 470k, then the same six from 470k to 
 
 ## What it doesn't do yet
 
-- Read the meter or switch resistors by itself
+- Read a real meter or switch real resistors. The automatic software has only been tried on a pretend load board
 - Swap the tip and contact by itself
 - Notice a missing tip, an empty cup, a leaking well or broken glass
