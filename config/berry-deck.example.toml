@@ -2,6 +2,8 @@
 # EVERY NUMBER HERE IS A PLACEHOLDER. Nothing has been built or measured yet.
 # Copy this file to config/my-berry-deck.toml, measure your own machine with
 # "berrylab jog", then set calibrated = true.
+# Setting calibrated = true on an unchanged copy is not enough. The program
+# refuses a real run while these placeholder positions are still here.
 calibrated = false
 
 [limits]

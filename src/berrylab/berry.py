@@ -14,12 +14,13 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
-from typing import Protocol
 
 from berrylab.deck import INGREDIENTS, BerryDeck
+from berrylab.meter import Meter, Sweep, best_power, score_sweep
 from berrylab.optimizer import KnobSearch
 from berrylab.pipette import Pipette
 from berrylab.printer import Printer
+from berrylab.tools import Person, Tools
 
 KNOBS = ("acid", "beet", "soak")
 
@@ -43,7 +44,7 @@ class Cell:
 
 @dataclass(frozen=True)
 class Reading:
-    """One measured cell. millivolts is None if the person skipped it."""
+    """One measured cell. millivolts is None if the reading was skipped."""
 
     cell: Cell
     soaked_min: float
@@ -51,16 +52,11 @@ class Reading:
     millivolts: tuple[float, ...] | None
     best_ohm: float | None
     microwatts: float | None
-
-
-class Person(Protocol):
-    def ask(self, step: str, message: str) -> None:
-        """Tell the person what to do and wait until it's done."""
-
-
-class Meter(Protocol):
-    def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> list[float] | None:
-        """Millivolts across each resistor, or None to skip this cell."""
+    reverse_millivolts: tuple[float, ...] | None = None
+    reverse_best_ohm: float | None = None
+    forward_microwatts: float | None = None
+    reverse_microwatts: float | None = None
+    sweep_gap: float | None = None
 
 
 # Recipes
@@ -182,6 +178,7 @@ class BerryBatch:
         meter: Meter,
         clock: Callable[[], float],
         note: Callable[[str], None] = lambda text: None,
+        tools: Tools | None = None,
     ):
         self._deck = deck
         self._printer = printer
@@ -190,6 +187,7 @@ class BerryBatch:
         self._meter = meter
         self._clock = clock
         self._note = note
+        self._tools = tools
 
     def run(self, cells: list[Cell], on_reading: Callable[[Reading], None]) -> list[Reading]:
         check_soak_fits(self._deck, len(cells))
@@ -285,16 +283,24 @@ class BerryBatch:
 
     def _swap_tip_for_contact(self) -> None:
         self.park()
-        self._ask(
-            "fit contact",
-            "Take off the pipette tip. Fit the carbon contact and connect its wire to the "
-            "meter. Turn the light on.",
-        )
+        if self._tools is not None:
+            self._note("PERSON: fit the carbon contact")
+            self._tools.fit_contact()
+        else:
+            self._ask(
+                "fit contact",
+                "Take off the pipette tip. Fit the carbon contact and connect its wire to the "
+                "meter. Turn the light on.",
+            )
         self._printer.fit_contact()
 
     def _take_contact_off(self) -> None:
         self.park()
-        self._ask("remove contact", "Take off the carbon contact and rinse it with water.")
+        if self._tools is not None:
+            self._note("PERSON: take off the carbon contact")
+            self._tools.remove_contact()
+        else:
+            self._ask("remove contact", "Take off the carbon contact and rinse it with water.")
         self._printer.remove_contact()
 
     def _measure(self, cell: Cell, soaked_min: float, dosed_at: float) -> Reading:
@@ -311,20 +317,10 @@ class BerryBatch:
         electrolyte_min = (self._clock() - dosed_at) / 60
         self._note(f"PERSON: read the meter for {cell.electrode}")
         try:
-            millivolts = self._meter.read(cell.electrode, deck.process.loads_ohm)
+            sweep = self._meter.read(cell.electrode, deck.process.loads_ohm)
         finally:
             self._printer.lift()
-        ohm = watts = None
-        if millivolts is not None:
-            watts, ohm = best_power(millivolts, deck.process.loads_ohm)
-        return Reading(
-            cell=cell,
-            soaked_min=soaked_min,
-            electrolyte_min=electrolyte_min,
-            millivolts=None if millivolts is None else tuple(millivolts),
-            best_ohm=ohm,
-            microwatts=watts,
-        )
+        return reading_from_sweep(cell, soaked_min, electrolyte_min, sweep, deck.process.loads_ohm)
 
     def _empty(self, electrode: str) -> None:
         # Draw more than was added. The extra is air, which leaves less liquid behind.
@@ -354,9 +350,30 @@ class BerryBatch:
 # Results
 
 
-def best_power(millivolts: Iterable[float], loads_ohm: Iterable[float]) -> tuple[float, float]:
-    """Highest power in microwatts, and the resistor that gave it."""
-    return max((mv * mv / ohm, ohm) for mv, ohm in zip(millivolts, loads_ohm, strict=True))
+def reading_from_sweep(
+    cell: Cell,
+    soaked_min: float,
+    electrolyte_min: float,
+    sweep: Sweep | None,
+    loads_ohm: tuple[float, ...],
+) -> Reading:
+    """Turn a meter sweep into a saved reading. A skipped sweep has no score."""
+    if sweep is None:
+        return Reading(cell, soaked_min, electrolyte_min, None, None, None)
+    score = score_sweep(sweep, loads_ohm)
+    return Reading(
+        cell=cell,
+        soaked_min=soaked_min,
+        electrolyte_min=electrolyte_min,
+        millivolts=sweep.forward_mv,
+        best_ohm=score.best_ohm,
+        microwatts=score.microwatts,
+        reverse_millivolts=sweep.reverse_mv,
+        reverse_best_ohm=score.reverse_best_ohm,
+        forward_microwatts=score.forward_microwatts,
+        reverse_microwatts=score.reverse_microwatts,
+        sweep_gap=score.sweep_gap,
+    )
 
 
 def reference_power(readings: Iterable[Reading]) -> float:
@@ -397,7 +414,12 @@ class BerryResultsFile:
         "actual_soak_min",
         "electrolyte_min",
         "millivolts",
+        "reverse_millivolts",
         "best_ohm",
+        "reverse_best_ohm",
+        "forward_microwatts",
+        "reverse_microwatts",
+        "sweep_gap",
         "microwatts",
     )
 
@@ -426,7 +448,20 @@ class BerryResultsFile:
                 f"{reading.soaked_min:.2f}",
                 f"{reading.electrolyte_min:.2f}",
                 "" if skipped else " ".join(f"{value:g}" for value in reading.millivolts),
+                ""
+                if skipped or reading.reverse_millivolts is None
+                else " ".join(f"{value:g}" for value in reading.reverse_millivolts),
                 "" if skipped else f"{reading.best_ohm:g}",
+                ""
+                if skipped or reading.reverse_best_ohm is None
+                else f"{reading.reverse_best_ohm:g}",
+                ""
+                if skipped or reading.forward_microwatts is None
+                else f"{reading.forward_microwatts:.4f}",
+                ""
+                if skipped or reading.reverse_microwatts is None
+                else f"{reading.reverse_microwatts:.4f}",
+                "" if skipped or reading.sweep_gap is None else f"{reading.sweep_gap:.4f}",
                 "" if skipped else f"{reading.microwatts:.4f}",
             ]
         )
@@ -437,7 +472,11 @@ class BerryResultsFile:
 
 
 def learn_from_file(deck: BerryDeck, search: KnobSearch, path: str | Path) -> int:
-    """Learn from an earlier results file. Returns how many batches could be used."""
+    """Learn from an earlier results file. Returns how many batches could be used.
+
+    Files from before the reverse sweep are still readable: they have one millivolts
+    line and a microwatts score.
+    """
     batches: dict[str, list[Reading]] = {}
     try:
         with open(path, newline="", encoding="utf-8") as file:
@@ -462,3 +501,53 @@ def learn_from_file(deck: BerryDeck, search: KnobSearch, path: str | Path) -> in
         except ValueError:
             continue  # a stopped batch with no reference reading
     return used
+
+
+def reference_scatter(readings: Iterable[Reading]) -> float | None:
+    """How far apart the two reference scores are, as a fraction of their average.
+
+    Returns None if either reference was skipped. This prints scatter. It is not a pass mark.
+    """
+    powers = [
+        reading.microwatts
+        for reading in readings
+        if reading.cell.role == "reference" and reading.microwatts is not None
+    ]
+    if len(powers) < 2:
+        return None
+    average = mean(powers)
+    if average <= 0:
+        return None
+    return (max(powers) - min(powers)) / average
+
+
+HAND_MIX = (
+    "Mix this recipe by hand in a clean well or cup, using the microliters above. "
+    "Then stain, wash and add the home-guide water electrolyte as in the practice guide."
+)
+HAND_MEASURE = "Measure this cell with the six resistors, forward and then reverse."
+
+
+def run_hand_batch(
+    deck: BerryDeck,
+    cells: list[Cell],
+    person: Person,
+    meter: Meter,
+    on_reading: Callable[[Reading], None],
+) -> list[Reading]:
+    """Ask a person to mix and measure. The optimizer still chooses the recipes."""
+    readings = []
+    for cell in cells:
+        volumes = recipe_volumes(deck, cell.recipe)
+        amounts = ", ".join(f"{volumes[name]:g} uL {name}" for name in INGREDIENTS)
+        person.ask(
+            "mix",
+            f"Cell {cell.electrode} ({cell.role}): {amounts}. Soak {cell.recipe.soak_min:g} min. "
+            + HAND_MIX,
+        )
+        person.ask("measure", f"Cell {cell.electrode}. {HAND_MEASURE}")
+        sweep = meter.read(cell.electrode, deck.process.loads_ohm)
+        reading = reading_from_sweep(cell, cell.recipe.soak_min, 0, sweep, deck.process.loads_ohm)
+        readings.append(reading)
+        on_reading(reading)
+    return readings

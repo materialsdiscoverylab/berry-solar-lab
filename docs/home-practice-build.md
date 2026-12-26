@@ -76,12 +76,14 @@ That uses 10 of the 16 tiles and leaves 6 for practice and repeats.
 2. Put a strip of clear tape on two sides of each white square, not on it. This holds the plates about 0.05 mm apart and stops them touching.
 3. Use **one** pencil-coated plate from the kit for every tile. Let one edge of the tile hang over the plate's edge, so you can clip a lead to it. Use the same clip in the same place each time. Wipe the plate with water, dry it and touch up the pencil between cells.
 4. Tape down the lamp and mark where the cell goes. Measure in mixed order, not all of A first.
-5. Wait one minute after adding electrolyte. Then connect each resistor in turn: 1k, 3.3k, 10k, 47k, 100k and 470k. Wait a few seconds and write down the voltage.
-6. Power is V² ÷ R. The highest value is that cell's score. For example, 0.20 V across 10,000 Ω is 4 µW.
+5. Wait one minute after adding electrolyte. Connect each resistor in turn: 1k, 3.3k, 10k, 47k, 100k and 470k. Wait a few seconds and write down the voltage in millivolts. Then repeat the same six resistors from 470k back to 1k.
+6. Power is V² ÷ R. For each direction, the highest value is that direction's power. The cell's score is the average of the two. For example, 0.20 V across 10,000 Ω is 4 µW.
 
 **What to expect.** We estimate about 1–10 µW per tile, or well under 1 µW if things go badly. In one study, [more acidic raspberry dye](https://www.opsi.ir/article-1-994-en.html) worked about four times better, so B may well beat A.
 
 **Move on to step 3 (letting the optimizer choose recipes) if** the three cells of one recipe agree with each other more closely than the recipes differ, and all of them beat the blank. If they don't, fix the clipping and lamp before trying more dyes.
+
+Step 3 is the [hand optimizer](berry-hand.md). Before an open-well printer loop can be trusted, do the [open-well ranking check](open-well-ranking.md). That check is not part of these clipped-cell practice steps, and it has not been done.
 
 ## Clean up
 

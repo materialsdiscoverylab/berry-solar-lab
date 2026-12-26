@@ -17,6 +17,8 @@ from berrylab.berry import (
     plan_batch,
     recipe_volumes,
 )
+from berrylab.meter import Sweep
+from berrylab.ranking import RankingError, compare_rankings, load_ranking_table
 from berrylab.berry_simulator import SimulatedBerryLink, SimulatedMeter, SimulatedPerson
 from berrylab.deck import INGREDIENTS, DeckError, load_deck
 from berrylab.optimizer import KnobSearch
@@ -145,6 +147,15 @@ def test_stopping_during_a_reading_lifts_the_contact(deck, link, printer, person
 
 def test_best_power():
     assert best_power([10, 100, 200], [100, 1000, 10000]) == (10, 1000)
+
+
+def test_sweep_score_averages_both_directions():
+    from berrylab.meter import score_sweep
+
+    sweep = Sweep((10, 100, 200), (10, 100, 200))
+    score = score_sweep(sweep, (100, 1000, 10000))
+    assert score.microwatts == 10
+    assert score.sweep_gap == 0
 
 
 # The contact
@@ -290,7 +301,9 @@ def test_simulator_reports_crashes(printer, link, tool, commands):
 def test_demo_learns_and_its_results_can_be_reused(tmp_path, monkeypatch, capsys, deck):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["berry-demo", "--deck", str(EXAMPLE), "--batches", "2"]) == 0
-    assert "INVENTED" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "INVENTED" in out
+    assert "PLACEHOLDERS" in out
     (path,) = (tmp_path / "results").glob("*.csv")
     assert len(list(csv.DictReader(path.open()))) == 16
     search = KnobSearch(KNOBS)
@@ -317,12 +330,18 @@ def test_real_run_with_a_person(tmp_path, monkeypatch, deck):
     link.close = lambda: None
     link.tool = "none"
     measured = tmp_path / "deck.toml"
-    measured.write_text(EXAMPLE.read_text().replace("calibrated = false", "calibrated = true"))
+    measured.write_text(
+        EXAMPLE.read_text()
+        .replace("calibrated = false", "calibrated = true")
+        .replace("a1 = [50, 110]", "a1 = [51, 110]")
+    )
 
     def answer(prompt=""):
         if prompt.startswith("plunger"):
             return "ok"
-        if "10k" in prompt:
+        if "470k" in prompt and "1k" in prompt:
+            if prompt.strip().startswith("470k"):
+                return "240 220 200 150 100 50"
             return "50 100 150 200 220 240"
         step = "contact" if link.tool == "tip" else "none" if link.tool == "contact" else "tip"
         if "when done" in prompt:
@@ -344,6 +363,13 @@ def test_real_run_with_a_person(tmp_path, monkeypatch, deck):
 def test_real_run_refuses_an_unmeasured_deck(capsys):
     assert cli.main(["berry-run", "--port", "none", "--deck", str(EXAMPLE)]) == 1
     assert "isn't measured" in capsys.readouterr().err
+
+
+def test_real_run_refuses_placeholder_positions_even_if_marked_calibrated(tmp_path, capsys):
+    measured = tmp_path / "deck.toml"
+    measured.write_text(EXAMPLE.read_text().replace("calibrated = false", "calibrated = true"))
+    assert cli.main(["berry-run", "--port", "none", "--deck", str(measured)]) == 1
+    assert "placeholder" in capsys.readouterr().err
 
 
 def test_check_warns_about_a_missing_sensor(monkeypatch, capsys, deck):
@@ -387,3 +413,159 @@ def test_check_files_are_cold_and_stay_on_the_machine(path, deck):
             highest[axis] = max(highest[axis], link._position[axis] if axis in homed else 0)
     assert highest["X"] <= 210 and highest["Y"] <= 210 and highest["Z"] <= 120
     assert set(link._replies) == {"ok"}
+
+
+# Meter checks, ranking fixtures, and the hand loop
+
+
+def test_typed_meter_rejects_a_bad_line_and_accepts_a_reverse_sweep():
+    from berrylab.meter import MeterAtKeyboard
+
+    answers = iter(
+        [
+            "oops",
+            "50 100 150 200 220 240",
+            "240 220 200 150 100 50",
+        ]
+    )
+    said: list[str] = []
+    meter = MeterAtKeyboard(ask=lambda prompt: next(answers), say=said.append)
+    sweep = meter.read("E1", (1000, 3300, 10000, 47000, 100000, 470000))
+    assert sweep is not None
+    assert sweep.forward_mv[0] == 50
+    assert sweep.reverse_mv[0] == 50
+    assert sweep.reverse_mv[-1] == 240
+    assert any("Enter 6 numbers" in line for line in said)
+
+
+def test_typed_meter_warns_when_numbers_look_like_volts():
+    from berrylab.meter import MeterAtKeyboard
+
+    answers = iter(
+        [
+            "0.2 0.3 0.4 0.5 0.5 0.5",
+            "yes",
+            "0.5 0.5 0.5 0.4 0.3 0.2",
+            "yes",
+        ]
+    )
+    said: list[str] = []
+    meter = MeterAtKeyboard(ask=lambda prompt: next(answers), say=said.append)
+    sweep = meter.read("E1", (1000, 3300, 10000, 47000, 100000, 470000))
+    assert sweep is not None
+    assert any("look like volts" in line for line in said)
+
+
+def test_typed_meter_can_skip_a_zero_cell():
+    from berrylab.meter import MeterAtKeyboard
+
+    answers = iter(["0 0 0 0 0 0", "no", "skip"])
+    meter = MeterAtKeyboard(ask=lambda prompt: next(answers), say=lambda text: None)
+    assert meter.read("E1", (1000, 3300, 10000, 47000, 100000, 470000)) is None
+
+
+def test_typed_meter_warns_when_reverse_sweep_disagrees():
+    from berrylab.meter import MeterAtKeyboard
+
+    answers = iter(
+        [
+            "50 100 150 200 220 240",
+            "100 90 80 70 60 50",
+            "no",
+        ]
+    )
+    said: list[str] = []
+    meter = MeterAtKeyboard(ask=lambda prompt: next(answers), say=said.append)
+    assert meter.read("E1", (1000, 3300, 10000, 47000, 100000, 470000)) is None
+    assert any("planned 5%" in line for line in said)
+
+
+def test_failed_reference_stops_scoring(deck, link, printer, person):
+    class Dark:
+        def read(self, electrode, loads_ohm):
+            zeros = tuple(0.0 for _ in loads_ohm)
+            return Sweep(zeros, zeros)
+
+    readings = run_batch(deck, link, printer, person, 4, meter=Dark())
+    from berrylab.berry import learn
+    from berrylab.optimizer import KnobSearch
+
+    with pytest.raises(ValueError, match="reference"):
+        learn(deck, KnobSearch(KNOBS), readings)
+
+
+def test_old_one_direction_results_still_teach_the_optimizer(tmp_path, deck):
+    path = tmp_path / "old.csv"
+    path.write_text(
+        "batch,electrode,mix_well,role,raspberry_ul,beet_ul,acid_ul,water_ul,"
+        "acid,beet,planned_soak_min,actual_soak_min,electrolyte_min,millivolts,"
+        "best_ohm,microwatts\n"
+        "1,E1,A1,reference,120,0,15,15,0.5000,0.0000,15,15,1,50 100 150 200 220 240,10000,4\n"
+        "1,E2,A2,new,120,0,15,15,0.5000,0.0000,15,15,1,50 100 150 200 220 240,10000,5\n"
+        "1,E3,A3,new,120,0,15,15,0.5000,0.0000,15,15,1,50 100 150 200 220 240,10000,5\n"
+        "1,E4,A4,reference,120,0,15,15,0.5000,0.0000,15,15,1,50 100 150 200 220 240,10000,4\n"
+    )
+    search = KnobSearch(KNOBS)
+    assert learn_from_file(deck, search, path) == 1
+
+
+def test_ranking_helper_uses_only_supplied_fixture_tables(tmp_path):
+    clipped = tmp_path / "clipped.csv"
+    wells = tmp_path / "wells.csv"
+    clipped.write_text(
+        "dye,repeat,microwatts\n"
+        "raspberry,1,4\nraspberry,2,5\nraspberry,3,4.5\n"
+        "beet,1,2\nbeet,2,2.2\nbeet,3,1.8\n"
+        "blank,1,0.2\nblank,2,0.1\nblank,3,0.2\n"
+    )
+    wells.write_text(
+        "dye,repeat,microwatts\n"
+        "raspberry,1,3\nraspberry,2,3.1\nraspberry,3,2.9\n"
+        "beet,1,1.5\nbeet,2,1.4\nbeet,3,1.6\n"
+        "blank,1,0.1\nblank,2,0.1\nblank,3,0.2\n"
+    )
+    clipped_rank, open_rank, same = compare_rankings(
+        load_ranking_table(clipped), load_ranking_table(wells)
+    )
+    assert same
+    assert clipped_rank == ["raspberry", "beet", "blank"]
+    wells.write_text(
+        "dye,repeat,microwatts\n"
+        "raspberry,1,1\n"
+        "beet,1,3\n"
+        "blank,1,0.1\n"
+    )
+    _, _, same = compare_rankings(load_ranking_table(clipped), load_ranking_table(wells))
+    assert not same
+    missing = tmp_path / "missing.csv"
+    missing.write_text("dye,repeat,microwatts\nraspberry,1,1\n")
+    with pytest.raises(RankingError, match="same dyes"):
+        compare_rankings(load_ranking_table(clipped), load_ranking_table(missing))
+
+
+def test_hand_optimizer_asks_a_person_and_saves_both_sweeps(tmp_path, monkeypatch, capsys):
+    def answer(prompt=""):
+        if "when done" in prompt:
+            return "yes"
+        if "470k" in prompt and "1k" in prompt:
+            if prompt.strip().startswith("470k"):
+                return "240 220 200 150 100 50"
+            return "50 100 150 200 220 240"
+        return "yes"
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("builtins.input", answer)
+    assert cli.main(["berry-hand", "--deck", str(EXAMPLE), "--wells", "4", "--batches", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "Hand loop" in out
+    (path,) = (tmp_path / "results").glob("berry-hand-*.csv")
+    rows = list(csv.DictReader(path.open()))
+    assert len(rows) == 4
+    assert rows[0]["reverse_millivolts"]
+    assert rows[0]["microwatts"]
+
+
+def test_preview_says_the_deck_is_unmeasured(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["berry-preview", "--deck", str(EXAMPLE), "--wells", "4"]) == 0
+    assert "PLACEHOLDERS" in capsys.readouterr().out

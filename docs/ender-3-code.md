@@ -4,7 +4,7 @@
 
 This first version mixes food coloring to match a target color. It chooses a recipe, mixes it in a well, reads the color, and uses the result to choose the next recipe. The [berry solar cell run](berry-run.md) builds on it.
 
-Buying a used printer? Start with the [first checks](first-checks.md).
+Don't buy a printer or a slide yet. If a used printer is already in hand later, start with the [first checks](first-checks.md). The slide is not chosen yet. The published liquid-handler files still need to be read before any slide is bought. The color loop uses six cups. The [berry run](berry-run.md) uses nine.
 
 ## Try the demo (no printer needed)
 
@@ -97,6 +97,9 @@ A slide turns the motor's rotation into a straight push. The Ender's extruder mo
 | `experiment.py` | Runs the loop and saves results |
 | `simulator.py` | The pretend printer |
 | `berry.py`, `berry_simulator.py` | The [berry solar cell run](berry-run.md) and its pretend version |
+| `meter.py` | Reverse sweep, typed-meter checks, and the keyboard meter |
+| `tools.py` | Asks a person to load the tray and swap the contact |
+| `ranking.py` | Scores clipped-cell and open-well ranking tables |
 
 ## What it doesn't do yet
 
@@ -104,3 +107,4 @@ A slide turns the motor's rotation into a straight push. The Ender's extruder mo
 - Check that a tip is fitted, a cup is full or a well is empty
 - Use [Ax](https://ax.dev), the optimizer we plan to switch to
 - Know whether the slide has slipped or reached the end of its travel
+- Read the berry-cell meter or swap tools by itself. The keyboard backends are the current ones

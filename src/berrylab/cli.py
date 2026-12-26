@@ -1,4 +1,4 @@
-"""Color mixing: demo, run. Berry cells: berry-preview, berry-demo, berry-run.
+"""Color mixing: demo, run. Berry cells: berry-hand, berry-preview, berry-demo, berry-run, berry-rank.
 
 Setup: check, jog, weigh.
 """
@@ -23,15 +23,20 @@ from berrylab.berry import (
     plan_batch,
     recipe_volumes,
     reference_power,
+    reference_scatter,
+    run_hand_batch,
 )
 from berrylab.berry_simulator import SimulatedBerryLink, SimulatedMeter, SimulatedPerson
 from berrylab.color import ManualColorReader, SimulatedColorReader, mixed_color, parse_rgb
-from berrylab.deck import INGREDIENTS, BerryDeck, Deck, load_deck
+from berrylab.deck import INGREDIENTS, BerryDeck, Deck, load_deck, still_placeholder_berry_deck
 from berrylab.experiment import Result, ResultsFile, match_color
 from berrylab.optimizer import KnobSearch, NarrowingSearch, RandomSearch
+from berrylab.meter import MeterAtKeyboard
 from berrylab.pipette import Pipette
 from berrylab.printer import Printer, PrinterError, SerialLink, UnsafeMove
+from berrylab.ranking import RankingError, compare_rankings, load_ranking_table
 from berrylab.simulator import SimulatedLink
+from berrylab.tools import LOAD, PersonAtKeyboard, PersonTools
 
 OPTIMIZERS = {"narrowing": NarrowingSearch, "random": RandomSearch}
 
@@ -75,9 +80,25 @@ def _parser() -> argparse.ArgumentParser:
     preview = commands.add_parser("berry-preview", help="show and save what one berry batch would do")
     berry_demo = commands.add_parser("berry-demo", help="run berry batches on a pretend printer")
     berry_run = commands.add_parser("berry-run", help="run berry batches on a real printer")
+    berry_hand = commands.add_parser(
+        "berry-hand", help="let the optimizer choose recipes while a person mixes and measures"
+    )
+    berry_rank = commands.add_parser(
+        "berry-rank", help="compare clipped-cell and open-well ranking tables"
+    )
     preview.set_defaults(command=_berry_preview, batches=1)
     berry_demo.set_defaults(command=_berry_demo)
     berry_run.set_defaults(command=_berry_run)
+    berry_hand.set_defaults(command=_berry_hand)
+    berry_rank.set_defaults(command=_berry_rank)
+    berry_hand.add_argument("--deck", default="config/berry-deck.example.toml")
+    berry_hand.add_argument("--seed", type=int, default=1, help="change this for other recipes")
+    berry_hand.add_argument("--batches", type=int, default=1)
+    berry_hand.add_argument(
+        "--previous", action="append", default=[], help="earlier results file to learn from"
+    )
+    berry_rank.add_argument("--clipped", required=True, help="CSV with dye, repeat, microwatts")
+    berry_rank.add_argument("--open-well", required=True, help="CSV with dye, repeat, microwatts")
     for command in (preview, berry_demo):
         command.add_argument("--deck", default="config/berry-deck.example.toml")
         command.add_argument("--seed", type=int, default=1, help="change this for other recipes")
@@ -87,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     berry_run.add_argument(
         "--previous", action="append", default=[], help="earlier results file to learn from"
     )
-    for command in (preview, berry_demo, berry_run):
+    for command in (preview, berry_demo, berry_run, berry_hand):
         command.add_argument("--wells", type=int, help="cells per batch (default: all)")
         command.add_argument("--first-mix-well", default="A1", help="first unused mixing well")
     jog.add_argument("--contact", action="store_true", help="measure with the carbon contact")
@@ -251,6 +272,16 @@ def _measured_deck(path: str) -> Deck:
     return deck
 
 
+def _measured_berry_deck(path: str) -> BerryDeck:
+    deck = _berry_deck(_measured_deck(path), path)
+    if still_placeholder_berry_deck(deck):
+        raise ValueError(
+            f"{path} still has the example placeholder positions. Measure the real deck, "
+            "then set calibrated = true. Flipping that flag on a copy of the example is not enough."
+        )
+    return deck
+
+
 def _home_with_person(printer: Printer) -> None:
     _confirm(
         "The printer is about to home, which moves the head all the way down.\n"
@@ -295,41 +326,7 @@ def _match(args, deck: Deck, printer: Printer, *, reader, optimizer, target, fir
 
 
 # Berry cells
-
-LOAD = (
-    "Load fresh electrodes, white side up, and fill the cups. Empty the waste cup. "
-    "Fit a new pipette tip."
-)
-
-
-class PersonAtKeyboard:
-    def ask(self, step: str, message: str) -> None:
-        print(f"\n>> {message}")
-        while input("Type yes when done, or press Ctrl+C to stop: ").strip().lower() != "yes":
-            pass
-
-
-class MeterAtKeyboard:
-    def read(self, electrode: str, loads_ohm: tuple[float, ...]) -> list[float] | None:
-        print(f"\n>> Cell {electrode}. Connect each resistor and let the reading settle.")
-        print("   Type the millivolts in this order, or skip if something is wrong:")
-        while True:
-            answer = input("   " + "  ".join(_ohms(ohm) for ohm in loads_ohm) + ": ")
-            words = answer.replace(",", " ").split()
-            if words == ["skip"]:
-                return None
-            try:
-                values = [float(word) for word in words]
-            except ValueError:
-                values = []
-            if len(values) == len(loads_ohm) and all(0 <= value <= 1000 for value in values):
-                return values
-            print(f"   Enter {len(loads_ohm)} numbers from 0 to 1000. If one is negative, "
-                  "swap the meter leads.")
-
-
-def _ohms(ohm: float) -> str:
-    return f"{ohm / 1000:g}k" if ohm >= 1000 else f"{ohm:g}"
+# Keyboard backends are the current ones. Automatic meter and tool backends are later.
 
 
 def _berry_deck(deck: Deck, path: str) -> BerryDeck:
@@ -349,8 +346,15 @@ def _pretend_berry_printer(deck: BerryDeck) -> tuple[SimulatedBerryLink, Printer
     return link, printer, person
 
 
+def _say_if_unmeasured(deck: BerryDeck) -> None:
+    if not deck.calibrated or still_placeholder_berry_deck(deck):
+        print("The deck positions, heights and forces are PLACEHOLDERS. Nothing has been measured.")
+        print("Guessed force limits and times are not tested values.\n")
+
+
 def _berry_preview(args) -> None:
     deck = _berry_deck(load_deck(args.deck), args.deck)
+    _say_if_unmeasured(deck)
     link, printer, person = _pretend_berry_printer(deck)
     notes: list[tuple[int, float, str]] = [(0, 0.0, "Set up and home, with no tip and an empty bed")]
 
@@ -396,6 +400,7 @@ def preview_gcode(sent: list[str], notes: list[tuple[int, float, str]], measured
 
 def _berry_demo(args) -> None:
     deck = _berry_deck(load_deck(args.deck), args.deck)
+    _say_if_unmeasured(deck)
     link, printer, person = _pretend_berry_printer(deck)
     print("Pretend printer. The solar cell results are INVENTED and say nothing about real dyes.")
     _berry_batches(
@@ -410,16 +415,17 @@ def _berry_demo(args) -> None:
 
 
 def _berry_run(args) -> None:
-    deck = _berry_deck(_measured_deck(args.deck), args.deck)
+    deck = _measured_berry_deck(args.deck)
     with closing(SerialLink(args.port)) as link:
         printer = Printer(link, deck)
         _home_with_person(printer)
         _set_plunger_zero(printer)
+        person = PersonAtKeyboard()
         _berry_batches(
             args,
             deck,
             printer,
-            PersonAtKeyboard(),
+            person,
             MeterAtKeyboard(),
             clock=time.monotonic,
             note=lambda text: text.startswith("PERSON") or print(f"{datetime.now():%H:%M}  {text}"),
@@ -447,7 +453,8 @@ def _berry_batches(
     for path in previous:
         print(f"Learned from {learn_from_file(deck, search, path)} batches in {path}")
     count = args.wells or len(deck.electrode_wells)
-    runner = BerryBatch(deck, printer, person, meter, clock, note)
+    tools = PersonTools(person)
+    runner = BerryBatch(deck, printer, person, meter, clock, note, tools)
     path = Path("results") / f"berry-{datetime.now():%Y-%m-%d-%H%M%S-%f}.csv"
     first = args.first_mix_well
     # Plan the first batch before anything moves, so a bad setting stops here.
@@ -457,7 +464,7 @@ def _berry_batches(
             _print_plan(deck, batch, cells)
             runner.park()
             note(f"PERSON: {LOAD}")
-            person.ask("load", LOAD)
+            tools.load()
             readings = runner.run(cells, lambda reading: file.add(batch, reading))
             if save:
                 _print_readings(batch, readings)
@@ -491,15 +498,73 @@ def _print_plan(deck: BerryDeck, batch: int, cells) -> None:
 def _print_readings(batch: int, readings) -> None:
     reference = reference_power(readings)
     print(f"\nResults of batch {batch}. The reference averaged {reference:.2f} microwatts.")
+    scatter = reference_scatter(readings)
+    if scatter is not None:
+        print(
+            f"The two reference cells differ by {scatter:.1%} of their average. "
+            "That is scatter, not a pass mark."
+        )
     print("cell   microwatts   compared with reference")
     for reading in readings:
         if reading.microwatts is None:
             print(f"{reading.cell.electrode:<4}      skipped")
             continue
+        extra = ""
+        if reading.sweep_gap is not None:
+            extra = f"  sweep gap {reading.sweep_gap:.1%}"
         print(
             f"{reading.cell.electrode:<4}   {reading.microwatts:>10.2f}   "
-            f"{reading.microwatts / reference:.2f}x  {reading.cell.role}"
+            f"{reading.microwatts / reference:.2f}x  {reading.cell.role}{extra}"
         )
+
+
+def _berry_hand(args) -> None:
+    deck = _berry_deck(load_deck(args.deck), args.deck)
+    print("Hand loop. A person mixes and measures. The optimizer chooses the next recipes.")
+    print("This is not a printer run, and it is not an automatic meter.\n")
+    if args.batches < 1:
+        raise ValueError("Choose at least one batch.")
+    search = KnobSearch(KNOBS, seed=args.seed)
+    shuffle = random.Random(args.seed)
+    for path in args.previous:
+        print(f"Learned from {learn_from_file(deck, search, path)} batches in {path}")
+    count = args.wells or len(deck.electrode_wells)
+    person = PersonAtKeyboard()
+    meter = MeterAtKeyboard()
+    path = Path("results") / f"berry-hand-{datetime.now():%Y-%m-%d-%H%M%S-%f}.csv"
+    first = args.first_mix_well
+    cells = plan_batch(deck, search, count, first, shuffle)
+    with closing(BerryResultsFile(path, deck)) as file:
+        for batch in range(1, args.batches + 1):
+            _print_plan(deck, batch, cells)
+            readings = run_hand_batch(
+                deck, cells, person, meter, lambda reading: file.add(batch, reading)
+            )
+            _print_readings(batch, readings)
+            learn(deck, search, readings)
+            if batch < args.batches:
+                next_well = deck.wells.index(first) + batch * count
+                if next_well + count > len(deck.wells):
+                    raise ValueError("The mixing plate is full. Start a new plate.")
+                cells = plan_batch(deck, search, count, deck.wells[next_well], shuffle)
+    print(f"\nSaved to {path}")
+
+
+def _berry_rank(args) -> None:
+    try:
+        clipped = load_ranking_table(args.clipped)
+        open_well = load_ranking_table(args.open_well)
+        clipped_rank, open_rank, same = compare_rankings(clipped, open_well)
+    except RankingError as error:
+        raise ValueError(str(error)) from None
+    print("Clipped-cell order, highest median power first: " + ", ".join(clipped_rank))
+    print("Open-well order, highest median power first: " + ", ".join(open_rank))
+    if same:
+        print("The two methods rank the dyes in the same order.")
+    else:
+        print("The two methods do not rank the dyes in the same order.")
+        print("Do not trust an open-well printer loop on this result.")
+    print("This command only scores tables you supply. It does not invent missing cells.")
 
 
 def _print_time_and_supplies(link: SimulatedBerryLink, batches: int) -> None:

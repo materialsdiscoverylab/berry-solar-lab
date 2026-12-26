@@ -1,8 +1,12 @@
 # Berry solar cell run
 
-> **Tested only on a pretend printer.** Nothing here has been built. Every position, height, force and time in the example deck file is a placeholder.
+> **Tested only on a pretend printer.** Nothing here has been built. Every position, height, force and time in the example deck file is a placeholder. Demo scores are invented.
 
-The printer mixes berry-dye recipes and stains small white electrodes in open wells. It washes them, adds electrolyte, lowers a carbon contact into each well, and holds it there while you read a meter. The results help choose the next batch.
+The printer mixes berry-dye recipes and stains small white electrodes in open wells. It washes them, adds the home guide's water electrolyte, lowers a carbon contact into each well, and holds it there while you read a meter in both directions. The results help choose the next batch.
+
+Don't buy a printer or a slide to try this page. The pretend run works on a laptop. An open well must first rank dyes in the same order as a clipped cell. That check is in [open-well ranking](open-well-ranking.md), and it has not been done.
+
+A first real demo still needs a person to reload the tray, swap the contact, and read the meter. Automatic meter reading and automatic tool swap are later. The software already has places those later pieces can plug in. They are not built.
 
 ## Try it now (no printer)
 
@@ -13,12 +17,14 @@ python -m berrylab berry-demo
 python -m berrylab berry-preview
 ```
 
-- **`berry-demo`** runs four batches. The solar cell results are **invented**, so they say nothing about real dyes.
+- **`berry-demo`** runs four batches. The solar cell results are **invented**, so they say nothing about real dyes. The deck numbers are placeholders.
 - **`berry-preview`** shows every step of one batch with its time, and saves the printer commands as a `.gcode` file in `results`. You can open that file in a text editor or a G-code viewer. **Don't print it.** It can't wait for the steps a person does, so its first command shuts the printer down.
+
+To let the optimizer choose recipes while you mix and measure by hand, use [`berry-hand`](berry-hand.md).
 
 ## What one batch looks like
 
-Eight cells take **at least 95 minutes**. Six take about 80 and four about 65. That includes a guessed 10–14 minutes of your time.
+Eight cells take **at least 95 minutes** in the old one-direction simulator estimate. Six take about 80 and four about 65. That includes a guessed 10–14 minutes of your time. A reverse sweep adds person time. That extra time has not been measured. Treat every time on this page as an estimate from the pretend printer, not a measured result.
 
 | Minutes | Printer | You |
 |---|---|---|
@@ -27,21 +33,25 @@ Eight cells take **at least 95 minutes**. Six take about 80 and four about 65. T
 | 20–52 | Fills each electrode well, soaks it for its own time, empties it and covers it with alcohol | |
 | 52–71 | Washes twice, dries, adds electrolyte | |
 | 71–73 | Parks | Swap the tip for the carbon contact; turn on the light |
-| 73–94 | Rinses the contact, lowers it and holds, cell by cell | Read the meter for each cell |
+| 73–94 | Rinses the contact, lowers it and holds, cell by cell | Read the meter forward and reverse for each cell |
 | 94–95 | Parks | Take off the contact |
+
+The minute marks above are the earlier one-direction estimate. They will change once reverse-sweep time is measured.
 
 **What changes between recipes:** the acid level, the share of beet in the raspberry dye, and the soak time.
 
-**How cells are compared:** the same reference recipe is measured first and last in every batch. Each score is a cell's power divided by the reference average, so a dimmer lamp or older electrolyte matters less. After the first batch, the best recipe so far is repeated once per batch.
+**How cells are compared:** the same reference recipe is measured first and last in every batch. Each cell is read on six resistors, 1k, 3.3k, 10k, 47k, 100k and 470k, from low resistance to high, then from high to low. The cell's score is the average of the best power from each direction, divided by the reference average. After the first batch, the best recipe so far is repeated once per batch.
+
+If the two directions differ by more than 5%, the program warns. That 5% is a planned warning, not a measured pass mark.
 
 **Two limits to know about**
 
-- Filling a well takes about 90 seconds, so with 8 wells the shortest possible soak is 12 minutes. With 4 wells it is 6.
+- Filling a well takes about 90 seconds, so with 8 wells the shortest possible soak is 12 minutes. With 4 wells it is 6. Those times come from a placeholder slot time.
 - Electrolyte goes into every well before the swap. The first cell waits about 7 minutes for its reading and the last about 22. The results file records the wait, and the two reference cells show whether it matters.
 
 ## Liquids
 
-These are starting points based on the [home guide](home-practice-build.md). None has been tested in this machine.
+These are starting points based on the [home guide](home-practice-build.md). None has been tested in this machine. The first electrolyte is the home guide's water recipe. Glycol is a later comparison.
 
 | Cup | Contents |
 |---|---|
@@ -49,7 +59,7 @@ These are starting points based on the [home guide](home-practice-build.md). Non
 | acid | 25 g food-grade citric acid, with water added to make 100 mL |
 | water, rinse | Distilled water |
 | alcohol | 91% isopropyl alcohol |
-| electrolyte, contact_rinse | The home guide's iodine electrolyte, made that day |
+| electrolyte, contact_rinse | The home guide's water iodine electrolyte, made that day |
 | waste | Empty, and big enough for about 6 mL per batch |
 
 A batch uses about 0.6 mL of each dye, 3 mL of rinse water, 1.5 mL of alcohol and 0.4 mL of electrolyte. Cups need more than that, so the tip stays covered.
@@ -72,11 +82,13 @@ The contact must sit on a soft spring. The printer itself can push hard enough t
 
 These checks are only as good as your measurements. The machine has no force sensor.
 
-## What to build and measure first
+## What to build and measure later
 
-First finish the [slide setup and color test](ender-3-code.md), using water and food coloring.
+This is later hardware work. It is not the next purchase. First finish the ranking check, and don't buy a printer or slide until a later plan says the first checks or the mount notes are ready.
 
-**Build**
+The slide must press the pipette plunger. Only one tool is fitted at a time: the tip, or the contact.
+
+**Build**, after the ranking check and after a printer is actually in hand:
 
 - A mount that holds the pipette, its slide and, in place of the tip, the contact
 - A raised tray with the light underneath, electrodes with the white side up, and a sealed well around each one
@@ -96,7 +108,7 @@ First finish the [slide setup and color test](ender-3-code.md), using water and 
 | `spring_travel` | How far the spring squeezes before it is fully closed |
 | Slide and pipette settings | [Slide setup](ender-3-code.md#set-up-the-plunger-slide) |
 
-Then set `calibrated = true`. The program refuses to run on a real printer until you do.
+Then set `calibrated = true`. The program refuses to run on a real printer until you do. It also refuses a copy of the example file that still has the placeholder positions, even if that flag is true.
 
 ## Work up to it
 
@@ -115,7 +127,7 @@ For later batches, name the first unused well of the mixing plate and your earli
 python -m berrylab berry-run --port COM3 --wells 4 --first-mix-well A5 --previous results/berry-2027-01-10-101500-000000.csv
 ```
 
-If a reading looks wrong, type `skip`. That cell is saved without a score.
+Type the six millivolt readings from 1k to 470k, then the same six from 470k to 1k. If a reading looks wrong, type `skip`. That cell is saved without a score.
 
 ## What it doesn't do yet
 

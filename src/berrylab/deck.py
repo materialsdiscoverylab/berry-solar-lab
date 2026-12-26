@@ -255,6 +255,49 @@ class BerryDeck(Deck):
             self._check("height", "z", z)
 
 
+# Placeholder numbers from config/berry-deck.example.toml. A real machine will not
+# match this whole set. Flipping calibrated = true on a copy is not a measurement.
+_PLACEHOLDER_BERRY = {
+    "a1": (50.0, 110.0),
+    "travel_z": 35.0,
+    "aspirate_z": 15.0,
+    "cups": {
+        "raspberry": (180.0, 30.0),
+        "beet": (180.0, 65.0),
+        "acid": (180.0, 100.0),
+        "water": (180.0, 135.0),
+        "rinse": (180.0, 170.0),
+        "waste": (207.0, 30.0),
+        "alcohol": (207.0, 65.0),
+        "electrolyte": (207.0, 100.0),
+        "contact_rinse": (207.0, 135.0),
+    },
+    "first": (50.0, 180.0),
+    "touch": (20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0),
+    "offset": (30.0, 0.0),
+    "press": 2.0,
+    "spring_n_per_mm": 0.2,
+    "park": (110.0, 215.0, 80.0),
+}
+
+
+def still_placeholder_berry_deck(deck: BerryDeck) -> bool:
+    """True if the measured positions still match the example file."""
+    expected = _PLACEHOLDER_BERRY
+    return (
+        deck.a1 == expected["a1"]
+        and deck.travel_z == expected["travel_z"]
+        and deck.aspirate_z == expected["aspirate_z"]
+        and deck.cups == expected["cups"]
+        and deck.electrodes.first == expected["first"]
+        and deck.contact.touch == expected["touch"]
+        and deck.contact.offset == expected["offset"]
+        and deck.contact.press == expected["press"]
+        and deck.contact.spring_n_per_mm == expected["spring_n_per_mm"]
+        and deck.process.park == expected["park"]
+    )
+
+
 def load_deck(path: str | Path) -> Deck:
     """Load a color-mixing deck, or a BerryDeck if the file describes an electrode tray."""
     try:
