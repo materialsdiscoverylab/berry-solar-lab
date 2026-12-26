@@ -569,3 +569,165 @@ def test_preview_says_the_deck_is_unmeasured(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["berry-preview", "--deck", str(EXAMPLE), "--wells", "4"]) == 0
     assert "PLACEHOLDERS" in capsys.readouterr().out
+
+
+# Automatic meter software, simulation only
+
+LOADS = (1000, 3300, 10000, 47000, 100000, 470000)
+FORWARD = [50.0, 100.0, 150.0, 200.0, 220.0, 240.0]
+REVERSE_HIGH_TO_LOW = [240.0, 220.0, 200.0, 150.0, 100.0, 50.0]
+
+
+class ScriptedLoadBoard:
+    """Canned millivolts for automatic-meter tests. These numbers are fixtures."""
+
+    def __init__(self, readings):
+        self.readings = list(readings)
+        self.selected: list[float] = []
+        self.began: str | None = None
+        self.released = False
+
+    def begin(self, electrode: str) -> None:
+        self.began = electrode
+
+    def select(self, ohm: float) -> None:
+        self.selected.append(ohm)
+
+    def millivolts(self):
+        return self.readings.pop(0)
+
+    def release(self) -> None:
+        self.released = True
+
+
+def test_automatic_meter_fills_the_same_sweep_record_as_the_keyboard():
+    from berrylab.meter import AutomaticMeter
+
+    board = ScriptedLoadBoard([*FORWARD, *REVERSE_HIGH_TO_LOW])
+    waits: list[float] = []
+    meter = AutomaticMeter(board, wait=waits.append, say=lambda text: None, settle_s=1.5)
+    sweep = meter.read("E1", LOADS)
+    assert sweep is not None
+    assert sweep.forward_mv == tuple(FORWARD)
+    assert sweep.reverse_mv == tuple(FORWARD)
+    assert board.selected == [*LOADS, *reversed(LOADS)]
+    assert board.began == "E1" and board.released
+    assert waits == [1.5] * 12
+
+
+def test_automatic_meter_can_skip():
+    from berrylab.meter import AutomaticMeter
+
+    board = ScriptedLoadBoard([None])
+    meter = AutomaticMeter(board, say=lambda text: None)
+    assert meter.read("E1", LOADS) is None
+    assert board.released
+
+
+def test_automatic_meter_skips_zeros_volts_and_a_disagreeing_sweep():
+    from berrylab.meter import AutomaticMeter
+
+    zeros = AutomaticMeter(ScriptedLoadBoard([0, 0, 0, 0, 0, 0]), say=lambda text: None)
+    assert zeros.read("E1", LOADS) is None
+
+    volts = AutomaticMeter(
+        ScriptedLoadBoard([0.2, 0.3, 0.4, 0.5, 0.5, 0.5]), say=lambda text: None
+    )
+    assert volts.read("E1", LOADS) is None
+
+    said: list[str] = []
+    disagree = AutomaticMeter(
+        ScriptedLoadBoard([*FORWARD, 100, 90, 80, 70, 60, 50]),
+        say=said.append,
+    )
+    assert disagree.read("E1", LOADS) is None
+    assert any("planned 5%" in line for line in said)
+
+
+def test_automatic_meter_skips_a_reading_outside_range():
+    from berrylab.meter import AutomaticMeter
+
+    said: list[str] = []
+    meter = AutomaticMeter(ScriptedLoadBoard([-1]), say=said.append)
+    assert meter.read("E1", LOADS) is None
+    assert any("swap the meter leads" in line for line in said)
+
+
+def test_automatic_meter_on_the_pretend_board_fills_both_sweeps(deck, link, printer, person):
+    from berrylab.berry_simulator import SimulatedLoadBoard
+    from berrylab.meter import AutomaticMeter
+
+    meter = AutomaticMeter(
+        SimulatedLoadBoard(link, deck, seed=1),
+        wait=printer.wait,
+        say=lambda text: None,
+    )
+    readings = run_batch(deck, link, printer, person, 4, meter=meter)
+    assert len(readings) == 4
+    for reading in readings:
+        assert reading.millivolts is not None
+        assert reading.reverse_millivolts is not None
+        assert len(reading.millivolts) == 6
+        assert len(reading.reverse_millivolts) == 6
+        assert reading.microwatts > 0
+
+
+def test_automatic_meter_skips_when_the_pretend_board_asks(deck, link, printer, person):
+    from berrylab.berry_simulator import SimulatedLoadBoard
+    from berrylab.meter import AutomaticMeter
+
+    cells = plan_batch(deck, KnobSearch(KNOBS, seed=1), 4, "A1", random.Random(1))
+    skip = {cells[1].electrode}
+    meter = AutomaticMeter(
+        SimulatedLoadBoard(link, deck, seed=1, skip_electrodes=skip),
+        wait=printer.wait,
+        say=lambda text: None,
+    )
+    readings = run_batch(deck, link, printer, person, 4, meter=meter)
+    skipped = [reading for reading in readings if reading.cell.electrode in skip]
+    kept = [reading for reading in readings if reading.cell.electrode not in skip]
+    assert skipped and all(reading.microwatts is None for reading in skipped)
+    assert kept and all(reading.microwatts > 0 for reading in kept)
+    assert printer.z >= deck.travel_z and not printer.contact_fitted
+
+
+def test_demo_can_use_the_automatic_meter_on_a_pretend_board(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    arguments = [
+        "berry-demo",
+        "--deck",
+        str(EXAMPLE),
+        "--meter",
+        "auto",
+        "--batches",
+        "1",
+        "--wells",
+        "4",
+    ]
+    assert cli.main(arguments) == 0
+    out = capsys.readouterr().out
+    assert "INVENTED" in out
+    assert "PRETEND load board" in out
+    assert "No real meter" in out
+    (path,) = (tmp_path / "results").glob("*.csv")
+    rows = list(csv.DictReader(path.open()))
+    assert len(rows) == 4
+    assert rows[0]["reverse_millivolts"]
+    assert rows[0]["microwatts"]
+
+
+def test_keyboard_and_pretend_meter_backends_still_run(tmp_path, monkeypatch, capsys, deck):
+    from berrylab.meter import MeterAtKeyboard
+
+    answers = iter(["50 100 150 200 220 240", "240 220 200 150 100 50"])
+    keyboard = MeterAtKeyboard(ask=lambda prompt: next(answers), say=lambda text: None)
+    sweep = keyboard.read("E1", LOADS)
+    assert sweep is not None
+    assert sweep.forward_mv[0] == 50
+
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["berry-demo", "--deck", str(EXAMPLE), "--batches", "1", "--wells", "4"]) == 0
+    assert "INVENTED" in capsys.readouterr().out
+    (path,) = (tmp_path / "results").glob("*.csv")
+    assert list(csv.DictReader(path.open()))[0]["reverse_millivolts"]
+

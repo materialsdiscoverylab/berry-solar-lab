@@ -218,6 +218,35 @@ class SimulatedPerson:
             raise SimulationError(f"The pretend person doesn't know how to {step!r}.")
 
 
+def invented_line(
+    power: float, loads_ohm: tuple[float, ...], noise: random.Random, spread: float
+) -> list[float]:
+    """Made-up millivolts for one sweep direction. This is not a measured cell."""
+    noisy = power * max(0.1, noise.gauss(1, spread))
+    # Treat the cell as a 300 mV battery with a series resistor that sets its best power.
+    volts = 0.3
+    inside = volts**2 / 4 / (noisy * 1e-6)
+    return [round(1000 * volts * ohm / (ohm + inside), 1) for ohm in loads_ohm]
+
+
+def invented_millivolts(power: float, ohm: float) -> float:
+    """Made-up millivolts for one load at a fixed invented power."""
+    volts = 0.3
+    inside = volts**2 / 4 / (power * 1e-6)
+    return round(1000 * volts * ohm / (ohm + inside), 1)
+
+
+def _invented_cell_power(link: SimulatedBerryLink, deck: BerryDeck, electrode: str) -> float | None:
+    well = link.vessels[electrode].contents
+    stain = link.stains.get(electrode, {})
+    if well.get("electrolyte", 0) < 20 or "minutes" not in stain:
+        return None
+    other = deck.process.mix_ul - deck.process.dye_ul
+    acid = stain["acid"] * deck.process.mix_ul / other
+    beet = stain["beet"] / (stain["beet"] + stain["raspberry"])
+    return invented_power(acid, beet, stain["minutes"])
+
+
 class SimulatedMeter:
     def __init__(self, link: SimulatedBerryLink, deck: BerryDeck, seed=None, noise: float = 0.12):
         self._link = link
@@ -232,25 +261,70 @@ class SimulatedMeter:
         self._link.spend_person_time(SECONDS_PER_READING)
         if self._link.pressed_well() != electrode:
             raise SimulationError(f"The meter was read without the contact on {electrode}.")
-        well = self._link.vessels[electrode].contents
-        stain = self._link.stains.get(electrode, {})
-        if well.get("electrolyte", 0) < 20 or "minutes" not in stain:
+        power = _invented_cell_power(self._link, self._deck, electrode)
+        if power is None:
             zeros = tuple(0.0 for _ in loads_ohm)
             return Sweep(zeros, zeros)
-        other = self._deck.process.mix_ul - self._deck.process.dye_ul
-        acid = stain["acid"] * self._deck.process.mix_ul / other
-        beet = stain["beet"] / (stain["beet"] + stain["raspberry"])
-        power = invented_power(acid, beet, stain["minutes"])
-        forward = self._invented_line(power, loads_ohm)
-        reverse = self._invented_line(power, loads_ohm)
+        forward = invented_line(power, loads_ohm, self._random, self._noise)
+        reverse = invented_line(power, loads_ohm, self._random, self._noise)
         return Sweep(tuple(forward), tuple(reverse))
 
-    def _invented_line(self, power: float, loads_ohm: tuple[float, ...]) -> list[float]:
-        noisy = power * max(0.1, self._random.gauss(1, self._noise))
-        # Treat the cell as a 300 mV battery with a series resistor that sets its best power.
-        volts = 0.3
-        inside = volts**2 / 4 / (noisy * 1e-6)
-        return [round(1000 * volts * ohm / (ohm + inside), 1) for ohm in loads_ohm]
+
+class SimulatedLoadBoard:
+    """Pretend resistor switch and voltage reader. Every reading is INVENTED.
+
+    No Pico, resistor switch, or real meter has been built or measured.
+    """
+
+    def __init__(
+        self,
+        link: SimulatedBerryLink,
+        deck: BerryDeck,
+        seed=None,
+        noise: float = 0.12,
+        skip_electrodes: set[str] | None = None,
+    ):
+        self._link = link
+        self._deck = deck
+        self._random = random.Random(seed)
+        self._noise = noise
+        self._skip = skip_electrodes or set()
+        self._electrode: str | None = None
+        self._ohm: float | None = None
+        self._power: float | None = None
+
+    def begin(self, electrode: str) -> None:
+        if self._link.pressed_well() != electrode:
+            raise SimulationError(f"The meter was read without the contact on {electrode}.")
+        self._electrode = electrode
+        self._ohm = None
+        power = _invented_cell_power(self._link, self._deck, electrode)
+        # One invented power per cell, so both directions agree. This is not a
+        # model of real meter noise or real hysteresis.
+        self._power = None if power is None else power * max(0.1, self._random.gauss(1, self._noise))
+
+    def select(self, ohm: float) -> None:
+        if self._electrode is None:
+            raise SimulationError("The pretend load board was asked to switch before a cell began.")
+        if self._link.pressed_well() != self._electrode:
+            raise SimulationError(
+                f"The meter was read without the contact on {self._electrode}."
+            )
+        self._ohm = ohm
+
+    def millivolts(self) -> float | None:
+        if self._electrode is None or self._ohm is None:
+            raise SimulationError("The pretend load board was read before a load was selected.")
+        if self._electrode in self._skip:
+            return None
+        if self._power is None:
+            return 0.0
+        return invented_millivolts(self._power, self._ohm)
+
+    def release(self) -> None:
+        self._electrode = None
+        self._ohm = None
+        self._power = None
 
 
 def invented_power(acid: float, beet: float, minutes: float) -> float:

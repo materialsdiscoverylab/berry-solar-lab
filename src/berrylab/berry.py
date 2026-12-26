@@ -315,7 +315,7 @@ class BerryBatch:
         self._printer.press_contact(cell.electrode)
         self._wait_until(self._clock() + deck.contact.hold_s)
         electrolyte_min = (self._clock() - dosed_at) / 60
-        self._note(f"PERSON: read the meter for {cell.electrode}")
+        self._note(f"METER: read {cell.electrode} forward and reverse")
         try:
             sweep = self._meter.read(cell.electrode, deck.process.loads_ohm)
         finally:

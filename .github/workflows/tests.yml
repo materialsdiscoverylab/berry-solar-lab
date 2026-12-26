@@ -17,4 +17,5 @@ jobs:
       - run: pytest -q
       - run: berrylab demo --runs 5
       - run: berrylab berry-demo --batches 1
+      - run: berrylab berry-demo --meter auto --batches 1 --wells 4
       - run: berrylab berry-preview --wells 4
