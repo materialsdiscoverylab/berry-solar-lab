@@ -97,6 +97,8 @@ The slide must press the pipette plunger. Only one tool is fitted at a time: the
 - A block for nine small cups, and guides that hold the plate and tray in the same place every time
 - A meter with six resistors: 1k, 3.3k, 10k, 47k, 100k and 470k
 
+Design files for the mount, tray, cup block and contact are in the [print note](../designs/print-note.md). They have not been printed. Measure the carriage, pipette, cups and spring before printing the matching part.
+
 **Measure**, and enter in a copy of `config/berry-deck.example.toml` named `config/my-berry-deck.toml`:
 
 | Setting | How |
