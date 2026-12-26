@@ -9,7 +9,7 @@ export_one() {
     part="$2"
     out="$3"
     echo "export $out"
-    openscad -o "$out" -D "part=\"$part\"" "$src"
+    openscad -o "$out" --export-format binstl -D "part=\"$part\"" "$src"
 }
 
 export_one scad/pipette-mount.scad body stl/pipette-mount-body.stl
@@ -20,7 +20,7 @@ export_one scad/eight-well-tray.scad base stl/eight-well-tray.stl
 export_one scad/eight-well-tray.scad gasket stl/well-gasket.stl
 export_one scad/eight-well-tray.scad mask stl/light-mask.stl
 export_one scad/eight-well-tray.scad clamp stl/well-clamp.stl
-openscad -o stl/nine-cup-block.stl scad/nine-cup-block.scad
+openscad -o stl/nine-cup-block.stl --export-format binstl scad/nine-cup-block.scad
 export_one scad/contact-holder.scad collar stl/contact-collar.stl
 export_one scad/contact-holder.scad cup stl/contact-pad-cup.stl
 export_one scad/contact-holder.scad sleeve stl/contact-sleeve.stl
